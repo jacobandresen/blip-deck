@@ -1,7 +1,7 @@
 // <blip-deck>: an arcade control deck. Each station is a joystick (or a d-pad) and its buttons; pressing them fires
 // `blip-input` events. Nothing else is assumed of the page: the deck brings its own look and needs no wiring.
 //
-//   <blip-deck controls="stick" seats="2" solo buttons='["FIRE","JUMP"]'></blip-deck>
+//   <blip-deck controls="stick" buttons='["FIRE","JUMP"]'></blip-deck>
 //   deck.addEventListener('blip-input', (e) => console.log(e.detail.name, e.detail.down));
 //
 // Names: up, down, left, right, button1, button2 for station one; p2up … p2button2 for station two.
@@ -21,7 +21,7 @@ const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 const prefix = (who) => (who ? 'p2' : '');
 
 export class BlipDeck extends HTMLElement {
-  static observedAttributes = ['buttons', 'seats', 'solo'];
+  static observedAttributes = ['buttons', 'seats'];
 
   #labels = LABELS;
   #contacts = new Map(); // touch or pointer id -> { kind, who, el, gate?, names }
@@ -78,11 +78,11 @@ export class BlipDeck extends HTMLElement {
     const t = this.#labels, n = (text, i) => escape(text.replace('{n}', i + 1));
     const buttons = this.#buttons(), seats = this.getAttribute('seats') === '2' ? 2 : 1;
     const station = (who) => {
-      const p = prefix(who), idle = who === 1 && this.hasAttribute('solo');
+      const p = prefix(who);
       const arms = DIRS.map((d) => `<span class="arm ${d}" data-name="${p}${d}" role="button" aria-label="${escape(t[d])}"></span>`).join('');
       const caps = buttons.map((label, i) => `<span class="cap" part="button" data-name="${p}button${i + 1}" role="button"
-        aria-label="${label ? escape(label) : n(t.button, i)}">${label && !idle ? `<span class="legend" aria-hidden="true">${escape(label)}</span>` : ''}</span>`).join('');
-      return `<div class="station" part="station" data-who="${who}" role="group" aria-label="${n(t.player, who)}"${idle ? ' aria-disabled="true"' : ''}><div class="row">
+        aria-label="${label ? escape(label) : n(t.button, i)}">${label ? `<span class="legend" aria-hidden="true">${escape(label)}</span>` : ''}</span>`).join('');
+      return `<div class="station" part="station" data-who="${who}" role="group" aria-label="${n(t.player, who)}"><div class="row">
         <div class="stick" part="stick" data-kind="stick" role="group" aria-label="${escape(t.stick)}">
           <span class="washer"></span><span class="lever"><span class="shaft"></span><span class="ball"></span></span>
         </div>
@@ -149,12 +149,12 @@ export class BlipDeck extends HTMLElement {
     }
   }
 
-  /** The visible control nearest to x, y (inside, or within SLOP of a button), on a station that is in play. */
+  /** The visible control nearest to x, y (inside, or within SLOP of a button). */
   #hit(x, y, selector) {
     let best = null, bestD = Infinity;
     for (const el of this.shadowRoot.querySelectorAll(selector)) {
       const r = el.getBoundingClientRect();
-      if (!r.width || el.closest('[aria-disabled]')) continue;
+      if (!r.width) continue;
       const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
       if (d < bestD && d <= (el.classList.contains('cap') ? SLOP : 0)) { best = el; bestD = d; }
     }

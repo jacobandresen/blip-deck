@@ -51,11 +51,10 @@ test('a bad buttons attribute falls back to one plain button', () => {
 });
 
 test('screen readers hear what each part is, in the page\'s language', () => {
-  make(`seats="2" solo buttons='["","<b>"]'`);
+  make(`seats="2" buttons='["","<b>"]'`);
   assert.equal($('.station').getAttribute('aria-label'), 'Player 1');
   assert.deepEqual($$('.cap').slice(0, 2).map((c) => c.getAttribute('aria-label')), ['Button 1', '<b>']);
-  assert.equal($('.station[data-who="1"]').getAttribute('aria-disabled'), 'true');
-  assert.equal($('.station[data-who="1"] .legend'), null); // nobody sits there: no instructions
+  assert.equal($('.station[data-who="1"] .legend').textContent, '<b>'); // escaped
   assert.equal($('.cap').getAttribute('aria-pressed'), 'false');
   deck.labels = { player: 'Spieler {n}', up: 'Hoch' };
   assert.equal($$('.station')[1].getAttribute('aria-label'), 'Spieler 2');
@@ -151,12 +150,6 @@ test('fingers each hold their own control; the touch list decides what is still 
   touch(deck, 'touchend', [], [[2, 320, 40]]);
   assert.deepEqual(take(), ['p2button1 up']);
   pointer(deck, 'pointerdown', 120, 40, { pointerType: 'touch' }); // the touch events had it
-  assert.deepEqual(take(), []);
-});
-
-test('an idle station takes no input', () => {
-  make('seats="2" solo');
-  pointer(deck, 'pointerdown', 320, 40);
   assert.deepEqual(take(), []);
 });
 

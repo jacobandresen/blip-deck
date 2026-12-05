@@ -4,7 +4,8 @@
      --blip-deck-cap       a button's size (sized from the station's width by default)
      --blip-deck-panel     the panel's background
      --blip-deck-ball      the joystick's ball
-     --blip-deck-button1, --blip-deck-button2, --blip-deck-p2-button2   button colours */
+     --blip-deck-button1, --blip-deck-button2, --blip-deck-p2-button2   button colours
+     --blip-deck-accent    a trim along the panel's top edge, in the page's colour (none by default) */
 :host {
   --tilt: var(--blip-deck-tilt, 24deg);
   --red: var(--blip-deck-button1, #d9302a);
@@ -35,6 +36,17 @@
   transform-style: preserve-3d;
   position: relative; /* children put inside the deck are placed on the panel */
 }
+/* The trim: a strip of the page's colour along the top edge, as a cabinet's moulding. */
+.panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(90deg, transparent, var(--blip-deck-accent, transparent) 12% 88%, transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
 /* A station is a container, so its row (and everything sized off --cap) measures the station, not the deck. */
 .station {
   flex: 1 1 0;
@@ -57,7 +69,6 @@
 :host([seats="2"]) .row { --mid: 18px; }
 .station[data-who="1"] .row { padding-left: var(--mid); padding-right: var(--edge); }
 .station + .station { box-shadow: inset 2px 0 0 -1px #0009, inset 3px 0 0 -1px #ffffff0c; }
-.station[aria-disabled] { --red: #3a3b40; filter: saturate(0.4) brightness(0.8); }
 
 /* ---- Joystick: a washer flat on the panel, a chrome shaft and a red ball standing up out of it ---- */
 .stick, .dpad { position: relative; flex: none; width: var(--stick-w); aspect-ratio: 1; }
@@ -80,6 +91,15 @@
       #8d8372 314deg 316deg, #26231f 317deg 358deg, #8d8372 359deg);
   box-shadow: 0 0 0 calc(var(--cap) * 0.08) #111, 0 0 0 calc(var(--cap) * 0.1) #ffffff1c, 0 6px 10px #000c,
     inset 0 2px 6px #000;
+}
+/* the washer catches the light on the side the stick leans from */
+.washer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at calc(50% - var(--dx, 0) * 28%) calc(40% - var(--dy, 0) * 28%), #fff3dc30, transparent 55%);
+  transition: background 55ms;
 }
 .lever {
   position: absolute;
@@ -155,7 +175,6 @@
 }
 .cap + .cap { --c: var(--blip-deck-button2, #2f76d0); }
 .station[data-who="1"] .cap + .cap { --c: var(--blip-deck-p2-button2, #139a7a); }
-.station[aria-disabled] .cap { --c: #3a3b40; }
 .cap::before {
   content: '';
   position: absolute;
@@ -167,7 +186,9 @@
   box-shadow: inset 0 -6px 9px #1008, 0 2px 4px #000a;
   transition: transform 50ms, filter 50ms, box-shadow 50ms;
 }
-.cap[aria-pressed="true"] { transform: translateY(2px); box-shadow: 0 1px 0 #100e10, 0 2px 4px #000c, inset 0 2px 6px #000d; }
+/* a pressed cap's light spills onto the panel round it (a shadow: it widens nothing, so no page scrolls for it) */
+.cap[aria-pressed="true"] { transform: translateY(2px); box-shadow: 0 1px 0 #100e10, 0 2px 4px #000c, inset 0 2px 6px #000d,
+  0 0 calc(var(--cap) * 0.6) calc(var(--cap) * 0.12) color-mix(in srgb, var(--c), transparent 55%); }
 .cap[aria-pressed="true"]::before { transform: scale(0.91); filter: brightness(1.15);
   box-shadow: inset 0 4px 8px #000a, 0 0 calc(var(--cap) * 0.4) color-mix(in srgb, var(--c), transparent 40%); }
 .legend {
@@ -182,6 +203,21 @@
   text-shadow: 0 1px 0 #000;
   pointer-events: none;
 }
+
+/* ---- One player (the default): stick and buttons a cabinet's reach apart in the middle of the panel at any width,
+   larger on wide panels; the second button a little higher, as on a cabinet ---- */
+:host(:not([seats="2"])) .row {
+  /* the rate a station on half the panel had (15cqi of it), so a page's deck keeps its height; more room above 850px */
+  --cap: var(--blip-deck-cap, clamp(40px, 7.5cqi, 64px));
+  justify-content: center;
+  gap: clamp(calc(var(--cap) * 0.6), 8cqi, calc(var(--cap) * 2));
+}
+:host(:not([seats="2"])) .caps { align-items: flex-end; gap: calc(var(--cap) * 0.45); }
+/* legends printed on small plates, where a station has the room (stacked legends keep their measured width) */
+@container station (min-width: 251px) {
+  .legend { padding: 2px 4px; border-radius: 3px; background: #0007; box-shadow: 0 1px 0 #ffffff14; }
+}
+:host(:not([seats="2"])) .cap + .cap { margin-bottom: calc(var(--cap) * 0.22); }
 
 /* ---- Narrow stations (two players on a phone): the buttons stack, their legends beside them, cut short if
    a word does not fit (screen readers still hear all of it) ---- */
@@ -204,6 +240,7 @@
 
 /* ---- Landscape: no panel; each station stands in its gutter beside the picture, buttons over the stick ---- */
 :host([layout="landscape"]) { container-type: normal; pointer-events: none; }
+:host([layout="landscape"]) .panel::before { content: none; }
 :host([layout="landscape"]) .panel { background: none; box-shadow: none; transform: none; justify-content: space-between; align-items: flex-end; }
 :host([layout="landscape"]) .station { flex: none; container-type: normal; box-shadow: none; }
 :host([layout="landscape"]) .row {

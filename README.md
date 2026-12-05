@@ -1,10 +1,11 @@
 # blip-deck
 
-An arcade control deck in one tag: a ball-top joystick or a d-pad, chunky buttons, one or two players. It plays
-well with thumbs, a mouse or a pen, and it tells you what was pressed.
+An arcade control deck in one tag: a ball-top joystick or a d-pad and chunky buttons, made for one player (two
+stations if you want them). It plays well
+with thumbs, a mouse or a pen, and it tells you what was pressed.
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v2.0.0/dist/blip-deck.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/dist/blip-deck.js"></script>
 
 <blip-deck buttons='["FIRE","JUMP"]'></blip-deck>
 
@@ -25,7 +26,6 @@ shadow root, so page styles cannot break it.
 | `controls` | `stick`, `pad`            | `stick`    | a joystick or a d-pad                                   |
 | `buttons`  | JSON list of 1–2 legends  | `[""]`     | `'["FIRE","JUMP"]'`; `""` draws a button with no legend |
 | `seats`    | `1`, `2`                  | `1`        | stations on the panel                                   |
-| `solo`     | boolean                   | off        | station two is drawn but idle (nobody sits there)       |
 | `layout`   | `upright`, `landscape`    | `upright`  | a panel under the screen, or controls in its gutters    |
 
 In landscape the deck draws no panel: give it the screen (`position: fixed; inset: 0`) and it puts the controls
@@ -39,6 +39,12 @@ in the corners, letting every other touch through to the game.
 - **`release()`** lets go of everything held, firing the releases (when the game pauses, say).
 - **`tuning`** sets the stick's feel: `{ engage: 16, release: 9, hyst: 8, maxR: 46 }` (pixels and degrees).
 
+## One player
+
+With one station the stick and the buttons sit a cabinet's reach apart in the middle of the panel at any width, the
+second button a little higher, as on an arcade cabinet; a pressed button lights the panel round it. v3 dropped
+`solo` (an idle second station): give each player their own deck.
+
 ## Accessibility and languages
 
 Every station, stick, arm and button carries a role and a label, and buttons report `aria-pressed`. Labels are
@@ -48,7 +54,8 @@ are yours already: they are what you pass in `buttons`.
 
 ## Styling
 
-Set these on the element: `--blip-deck-cap` (button size), `--blip-deck-tilt` (24deg), `--blip-deck-panel`,
+Set these on the element: `--blip-deck-accent` (a trim along the panel's top edge, in your colour),
+`--blip-deck-cap` (button size), `--blip-deck-tilt` (24deg), `--blip-deck-panel`,
 `--blip-deck-ball`, `--blip-deck-button1`, `--blip-deck-button2`, `--blip-deck-p2-button2`. For more, style the
 parts: `blip-deck::part(panel)`, `::part(station)`, `::part(stick)`, `::part(dpad)`, `::part(buttons)` (a station's
 buttons) and `::part(button)`. Anything
@@ -63,7 +70,7 @@ npm run test:browser   # every combination drawn in Chromium at phone to desktop
 npm run build          # dist/blip-deck.js, the one file a page loads
 ```
 
-Open `index.html` for every combination at once. A release is a new tag (`v2.0.1`); jsDelivr serves the built
+Open `index.html` for every combination at once. A release is a new tag (`v3.0.1`); jsDelivr serves the built
 file from it.
 
 ## Licence

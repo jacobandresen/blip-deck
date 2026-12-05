@@ -120,9 +120,9 @@ test('a finger slides from one button to the next', async () => {
   await d.close();
 });
 
-test('station two has its own names, and is deaf while idle (solo)', async () => {
-  for (const solo of [false, true]) {
-    const d = await deckPage(`seats="2" ${solo ? 'solo' : ''} buttons='["A","B"]'`, { width: 700 });
+test('station two has its own names', async () => {
+  {
+    const d = await deckPage(`seats="2" buttons='["A","B"]'`, { width: 700 });
     for (const spec of ['2 button 1', '2 button 2']) {
       const p = await d.at(spec);
       await d.page.touchscreen.tap(p.x, p.y);
@@ -134,7 +134,7 @@ test('station two has its own names, and is deaf while idle (solo)', async () =>
     await d.page.mouse.up();
     await d.settle();
     const downs = (await d.events()).filter((e) => e.endsWith(' down'));
-    assert.deepEqual(downs, solo ? [] : ['p2button1 down', 'p2button2 down', 'p2right down']);
+    assert.deepEqual(downs, ['p2button1 down', 'p2button2 down', 'p2right down']);
     await d.close();
   }
 });

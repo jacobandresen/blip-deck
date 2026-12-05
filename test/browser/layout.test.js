@@ -7,11 +7,11 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 
 const SCRIPT = readFileSync(new URL('../../dist/blip-deck.js', import.meta.url), 'utf8');
-const UPRIGHT = [320, 375, 430, 768, 1280];
+const UPRIGHT = [320, 375, 430, 768, 1000, 1280, 1440];
 const LANDSCAPE = [[667, 375], [844, 390], [1180, 820]];
 const CASES = [];
 for (const controls of ['stick', 'pad'])
-  for (const seats of ['1', '2 solo', '2'])
+  for (const seats of ['1', '2'])
     for (const buttons of ['[""]', '["FIRE"]', '["FIRE","JUMP"]', '["SPECIAL","ESCAPE"]'])
       CASES.push({ controls, seats, buttons });
 
@@ -73,8 +73,7 @@ test('upright: every controller, seat and button count fits from 320px to deskto
   for (const width of UPRIGHT) {
     await page.setViewportSize({ width, height: 800 });
     for (const c of CASES) {
-      const [n, solo = ''] = c.seats.split(' ');
-      const attrs = `controls="${c.controls}" seats="${n}" ${solo} buttons='${c.buttons}'`;
+      const attrs = `controls="${c.controls}" seats="${c.seats}" buttons='${c.buttons}'`;
       // everyday legends are read whole on any phone from 375px; a long word may be cut short on the smallest
       const whole = width >= 375 && !c.buttons.includes('SPECIAL');
       found.push(...problems(await draw(page, attrs, ''), `${width}px ${attrs}`, { whole }));
@@ -88,8 +87,7 @@ test('landscape: the controls stand in the gutters, clear of each other', async 
   for (const [width, height] of LANDSCAPE) {
     await page.setViewportSize({ width, height });
     for (const c of CASES) {
-      const [n, solo = ''] = c.seats.split(' ');
-      const attrs = `layout="landscape" controls="${c.controls}" seats="${n}" ${solo} buttons='${c.buttons}'`;
+      const attrs = `layout="landscape" controls="${c.controls}" seats="${c.seats}" buttons='${c.buttons}'`;
       found.push(...problems(await draw(page, attrs, 'position:fixed;inset:0'), `${width}x${height} ${attrs}`));
     }
   }

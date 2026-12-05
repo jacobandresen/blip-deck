@@ -24,11 +24,11 @@
 <script src="dist/blip-deck.js"></script>
 <script>
   const demos = [
+    ['one player, joystick, two buttons', 'buttons=\'["FIRE","JUMP"]\' style="--blip-deck-accent:#e05a3a"'],
     ['one player, joystick', 'buttons=\'["FIRE"]\''],
     ['one player, d-pad, two buttons', 'controls="pad" buttons=\'["A","B"]\''],
     ['two players, joystick', 'seats="2" buttons=\'["A","B"]\''],
     ['two players, d-pad', 'seats="2" controls="pad" buttons=\'["A","B"]\''],
-    ['station two idle (solo)', 'seats="2" solo buttons=\'["A","B"]\''],
     ['no legends', 'buttons=\'["",""]\''],
   ];
   const html = demos.map(([title, attrs]) => `<div class="demo"><h2>${title}</h2><div class="screen"></div><blip-deck ${attrs}></blip-deck></div>`).join('') +

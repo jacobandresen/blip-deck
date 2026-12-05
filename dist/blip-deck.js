@@ -5,7 +5,8 @@
      --blip-deck-cap       a button's size (sized from the station's width by default)
      --blip-deck-panel     the panel's background
      --blip-deck-ball      the joystick's ball
-     --blip-deck-button1, --blip-deck-button2, --blip-deck-p2-button2   button colours */
+     --blip-deck-button1, --blip-deck-button2, --blip-deck-p2-button2   button colours
+     --blip-deck-accent    a trim along the panel's top edge, in the page's colour (none by default) */
 :host {
   --tilt: var(--blip-deck-tilt, 24deg);
   --red: var(--blip-deck-button1, #d9302a);
@@ -36,6 +37,17 @@
   transform-style: preserve-3d;
   position: relative; /* children put inside the deck are placed on the panel */
 }
+/* The trim: a strip of the page's colour along the top edge, as a cabinet's moulding. */
+.panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  border-radius: 14px 14px 0 0;
+  background: linear-gradient(90deg, transparent, var(--blip-deck-accent, transparent) 12% 88%, transparent);
+  opacity: 0.85;
+  pointer-events: none;
+}
 /* A station is a container, so its row (and everything sized off --cap) measures the station, not the deck. */
 .station {
   flex: 1 1 0;
@@ -58,7 +70,6 @@
 :host([seats="2"]) .row { --mid: 18px; }
 .station[data-who="1"] .row { padding-left: var(--mid); padding-right: var(--edge); }
 .station + .station { box-shadow: inset 2px 0 0 -1px #0009, inset 3px 0 0 -1px #ffffff0c; }
-.station[aria-disabled] { --red: #3a3b40; filter: saturate(0.4) brightness(0.8); }
 
 /* ---- Joystick: a washer flat on the panel, a chrome shaft and a red ball standing up out of it ---- */
 .stick, .dpad { position: relative; flex: none; width: var(--stick-w); aspect-ratio: 1; }
@@ -81,6 +92,15 @@
       #8d8372 314deg 316deg, #26231f 317deg 358deg, #8d8372 359deg);
   box-shadow: 0 0 0 calc(var(--cap) * 0.08) #111, 0 0 0 calc(var(--cap) * 0.1) #ffffff1c, 0 6px 10px #000c,
     inset 0 2px 6px #000;
+}
+/* the washer catches the light on the side the stick leans from */
+.washer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle at calc(50% - var(--dx, 0) * 28%) calc(40% - var(--dy, 0) * 28%), #fff3dc30, transparent 55%);
+  transition: background 55ms;
 }
 .lever {
   position: absolute;
@@ -156,7 +176,6 @@
 }
 .cap + .cap { --c: var(--blip-deck-button2, #2f76d0); }
 .station[data-who="1"] .cap + .cap { --c: var(--blip-deck-p2-button2, #139a7a); }
-.station[aria-disabled] .cap { --c: #3a3b40; }
 .cap::before {
   content: '';
   position: absolute;
@@ -168,7 +187,9 @@
   box-shadow: inset 0 -6px 9px #1008, 0 2px 4px #000a;
   transition: transform 50ms, filter 50ms, box-shadow 50ms;
 }
-.cap[aria-pressed="true"] { transform: translateY(2px); box-shadow: 0 1px 0 #100e10, 0 2px 4px #000c, inset 0 2px 6px #000d; }
+/* a pressed cap's light spills onto the panel round it (a shadow: it widens nothing, so no page scrolls for it) */
+.cap[aria-pressed="true"] { transform: translateY(2px); box-shadow: 0 1px 0 #100e10, 0 2px 4px #000c, inset 0 2px 6px #000d,
+  0 0 calc(var(--cap) * 0.6) calc(var(--cap) * 0.12) color-mix(in srgb, var(--c), transparent 55%); }
 .cap[aria-pressed="true"]::before { transform: scale(0.91); filter: brightness(1.15);
   box-shadow: inset 0 4px 8px #000a, 0 0 calc(var(--cap) * 0.4) color-mix(in srgb, var(--c), transparent 40%); }
 .legend {
@@ -183,6 +204,21 @@
   text-shadow: 0 1px 0 #000;
   pointer-events: none;
 }
+
+/* ---- One player (the default): stick and buttons a cabinet's reach apart in the middle of the panel at any width,
+   larger on wide panels; the second button a little higher, as on a cabinet ---- */
+:host(:not([seats="2"])) .row {
+  /* the rate a station on half the panel had (15cqi of it), so a page's deck keeps its height; more room above 850px */
+  --cap: var(--blip-deck-cap, clamp(40px, 7.5cqi, 64px));
+  justify-content: center;
+  gap: clamp(calc(var(--cap) * 0.6), 8cqi, calc(var(--cap) * 2));
+}
+:host(:not([seats="2"])) .caps { align-items: flex-end; gap: calc(var(--cap) * 0.45); }
+/* legends printed on small plates, where a station has the room (stacked legends keep their measured width) */
+@container station (min-width: 251px) {
+  .legend { padding: 2px 4px; border-radius: 3px; background: #0007; box-shadow: 0 1px 0 #ffffff14; }
+}
+:host(:not([seats="2"])) .cap + .cap { margin-bottom: calc(var(--cap) * 0.22); }
 
 /* ---- Narrow stations (two players on a phone): the buttons stack, their legends beside them, cut short if
    a word does not fit (screen readers still hear all of it) ---- */
@@ -205,6 +241,7 @@
 
 /* ---- Landscape: no panel; each station stands in its gutter beside the picture, buttons over the stick ---- */
 :host([layout="landscape"]) { container-type: normal; pointer-events: none; }
+:host([layout="landscape"]) .panel::before { content: none; }
 :host([layout="landscape"]) .panel { background: none; box-shadow: none; transform: none; justify-content: space-between; align-items: flex-end; }
 :host([layout="landscape"]) .station { flex: none; container-type: normal; box-shadow: none; }
 :host([layout="landscape"]) .row {
@@ -218,13 +255,13 @@
 :host([layout="landscape"]:not([seats="2"])) .row { flex-direction: row; justify-content: space-between; align-items: flex-end; }
 :host([layout="landscape"]) :is(.stick, .dpad, .cap) { pointer-events: auto; }
 :host([layout="landscape"]) .caps { background: none; box-shadow: none; padding: 0; margin: 14px 0 0; }
-`;var $=[["up"],["up","right"],["right"],["down","right"],["down"],["down","left"],["left"],["up","left"]],w={engage:16,release:9,hyst:8,maxR:46};function g(d,t,e={}){let a={...w,...e},s={x:d,y:t},o=-1;return function(n,c){let p=n-s.x,l=c-s.y,r=Math.hypot(p,l);if(r>a.maxR&&(s.x=n-p*a.maxR/r,s.y=c-l*a.maxR/r,p=n-s.x,l=c-s.y),Math.hypot(p,l)<(o<0?a.engage:a.release))o=-1;else{let f=(Math.atan2(p,-l)*180/Math.PI+360)%360,y=Math.abs((f-o*45+540)%360-180);(o<0||y>22.5+a.hyst)&&(o=Math.round(f/45)%8)}return o<0?[]:$[o]}}function b(d,t,e=.32){return[t<-e&&"up",t>e&&"down",d<-e&&"left",d>e&&"right"].filter(Boolean)}var M=["up","right","down","left"],x={player:"Player {n}",stick:"Joystick",pad:"D-pad",button:"Button {n}",up:"Up",down:"Down",left:"Left",right:"Right"},L=12,k=20,E="M38 2H62Q68 2 68 8V29Q68 32 71 32H92Q98 32 98 38V62Q98 68 92 68H71Q68 68 68 71V92Q68 98 62 98H38Q32 98 32 92V71Q32 68 29 68H8Q2 68 2 62V38Q2 32 8 32H29Q32 32 32 29V8Q32 2 38 2Z",h=d=>String(d).replace(/[&<>"']/g,t=>`&#${t.charCodeAt(0)};`),m=d=>d?"p2":"",u=class extends HTMLElement{static observedAttributes=["buttons","seats","solo"];#i=x;#t=new Map;#e=new Map;#a=new Set;tuning={};constructor(){super(),this.attachShadow({mode:"open"}),this.addEventListener("touchstart",this.#c,{passive:!1});for(let t of["touchmove","touchend","touchcancel"])this.addEventListener(t,this.#c);this.addEventListener("pointerdown",this.#d);for(let t of["pointermove","pointerup","pointercancel"])this.addEventListener(t,this.#d);this.addEventListener("contextmenu",t=>t.preventDefault())}connectedCallback(){this.#n()}disconnectedCallback(){this.release()}attributeChangedCallback(){this.isConnected&&this.#n()}get labels(){return this.#i}set labels(t){this.#i={...x,...t},this.isConnected&&this.#n()}press(t,e){e?this.#a.add(t):this.#a.delete(t),this.#o()}release(){this.#t.clear(),this.#s(!0),this.#a.clear(),this.#o()}#h(){try{let t=JSON.parse(this.getAttribute("buttons"));if(Array.isArray(t)&&t.length)return t.slice(0,2).map(String)}catch{}return[""]}#n(){this.release();let t=this.#i,e=(i,n)=>h(i.replace("{n}",n+1)),a=this.#h(),s=this.getAttribute("seats")==="2"?2:1,o=i=>{let n=m(i),c=i===1&&this.hasAttribute("solo"),p=M.map(r=>`<span class="arm ${r}" data-name="${n}${r}" role="button" aria-label="${h(t[r])}"></span>`).join(""),l=a.map((r,f)=>`<span class="cap" part="button" data-name="${n}button${f+1}" role="button"
-        aria-label="${r?h(r):e(t.button,f)}">${r&&!c?`<span class="legend" aria-hidden="true">${h(r)}</span>`:""}</span>`).join("");return`<div class="station" part="station" data-who="${i}" role="group" aria-label="${e(t.player,i)}"${c?' aria-disabled="true"':""}><div class="row">
+`;var $=[["up"],["up","right"],["right"],["down","right"],["down"],["down","left"],["left"],["up","left"]],w={engage:16,release:9,hyst:8,maxR:46};function g(c,t,e={}){let a={...w,...e},s={x:c,y:t},o=-1;return function(i,p){let d=i-s.x,r=p-s.y,l=Math.hypot(d,r);if(l>a.maxR&&(s.x=i-d*a.maxR/l,s.y=p-r*a.maxR/l,d=i-s.x,r=p-s.y),Math.hypot(d,r)<(o<0?a.engage:a.release))o=-1;else{let x=(Math.atan2(d,-r)*180/Math.PI+360)%360,y=Math.abs((x-o*45+540)%360-180);(o<0||y>22.5+a.hyst)&&(o=Math.round(x/45)%8)}return o<0?[]:$[o]}}function u(c,t,e=.32){return[t<-e&&"up",t>e&&"down",c<-e&&"left",c>e&&"right"].filter(Boolean)}var M=["up","right","down","left"],m={player:"Player {n}",stick:"Joystick",pad:"D-pad",button:"Button {n}",up:"Up",down:"Down",left:"Left",right:"Right"},L=12,k=20,E="M38 2H62Q68 2 68 8V29Q68 32 71 32H92Q98 32 98 38V62Q98 68 92 68H71Q68 68 68 71V92Q68 98 62 98H38Q32 98 32 92V71Q32 68 29 68H8Q2 68 2 62V38Q2 32 8 32H29Q32 32 32 29V8Q32 2 38 2Z",h=c=>String(c).replace(/[&<>"']/g,t=>`&#${t.charCodeAt(0)};`),b=c=>c?"p2":"",f=class extends HTMLElement{static observedAttributes=["buttons","seats"];#n=m;#t=new Map;#e=new Map;#a=new Set;tuning={};constructor(){super(),this.attachShadow({mode:"open"}),this.addEventListener("touchstart",this.#c,{passive:!1});for(let t of["touchmove","touchend","touchcancel"])this.addEventListener(t,this.#c);this.addEventListener("pointerdown",this.#p);for(let t of["pointermove","pointerup","pointercancel"])this.addEventListener(t,this.#p);this.addEventListener("contextmenu",t=>t.preventDefault())}connectedCallback(){this.#i()}disconnectedCallback(){this.release()}attributeChangedCallback(){this.isConnected&&this.#i()}get labels(){return this.#n}set labels(t){this.#n={...m,...t},this.isConnected&&this.#i()}press(t,e){e?this.#a.add(t):this.#a.delete(t),this.#o()}release(){this.#t.clear(),this.#s(!0),this.#a.clear(),this.#o()}#h(){try{let t=JSON.parse(this.getAttribute("buttons"));if(Array.isArray(t)&&t.length)return t.slice(0,2).map(String)}catch{}return[""]}#i(){this.release();let t=this.#n,e=(n,i)=>h(n.replace("{n}",i+1)),a=this.#h(),s=this.getAttribute("seats")==="2"?2:1,o=n=>{let i=b(n),p=M.map(r=>`<span class="arm ${r}" data-name="${i}${r}" role="button" aria-label="${h(t[r])}"></span>`).join(""),d=a.map((r,l)=>`<span class="cap" part="button" data-name="${i}button${l+1}" role="button"
+        aria-label="${r?h(r):e(t.button,l)}">${r?`<span class="legend" aria-hidden="true">${h(r)}</span>`:""}</span>`).join("");return`<div class="station" part="station" data-who="${n}" role="group" aria-label="${e(t.player,n)}"><div class="row">
         <div class="stick" part="stick" data-kind="stick" role="group" aria-label="${h(t.stick)}">
           <span class="washer"></span><span class="lever"><span class="shaft"></span><span class="ball"></span></span>
         </div>
         <div class="dpad" part="dpad" data-kind="dpad" role="group" aria-label="${h(t.pad)}">
           <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="plastic" x2="0" y2="1"><stop offset="0"/><stop offset=".55"/><stop offset="1"/></linearGradient></defs><path d="${E}"/><circle cx="50" cy="50" r="7"/></svg>${p}
         </div>
-        <div class="caps" part="buttons">${l}</div>
-      </div></div>`};this.shadowRoot.innerHTML=`<style>${v}</style><div class="panel" part="panel">${o(0)}${s===2?o(1):""}<slot></slot></div>`,this.#o()}#c=t=>{if(t.type==="touchstart"){t.preventDefault();for(let a of t.changedTouches)this.#p(a.identifier,a.clientX,a.clientY)}let e=new Set;for(let a of t.touches)e.add(a.identifier),this.#r(a.identifier,a.clientX,a.clientY);for(let a of this.#t.keys())typeof a=="number"&&!e.has(a)&&this.#t.delete(a);this.#s()};#d=t=>{if(t.pointerType==="touch")return;let e="p"+t.pointerId;if(t.type==="pointerdown"){t.preventDefault();try{this.setPointerCapture(t.pointerId)}catch{}this.#p(e,t.clientX,t.clientY)}else t.type==="pointermove"?this.#r(e,t.clientX,t.clientY):this.#t.delete(e);this.#s()};#p(t,e,a){let s=this.#l(e,a,".stick, .dpad, .cap");if(!s)return;let o=s.dataset.kind||"cap",i=Number(s.closest(".station").dataset.who);this.#t.set(t,{kind:o,who:i,el:s,gate:o==="stick"&&g(e,a,this.tuning),names:[]}),this.#r(t,e,a)}#r(t,e,a){let s=this.#t.get(t);if(!s)return;let o=m(s.who);if(s.kind==="stick")s.names=s.gate(e,a).map(i=>o+i);else if(s.kind==="dpad"){let i=s.el.getBoundingClientRect();s.names=b((e-i.left)/(i.width/2)-1,(a-i.top)/(i.height/2)-1).map(n=>o+n)}else{let i=this.#l(e,a,`.station[data-who="${s.who}"] .cap`);s.names=i?[i.dataset.name]:[]}}#l(t,e,a){let s=null,o=1/0;for(let i of this.shadowRoot.querySelectorAll(a)){let n=i.getBoundingClientRect();if(!n.width||i.closest("[aria-disabled]"))continue;let c=Math.hypot(Math.max(n.left-t,0,t-n.right),Math.max(n.top-e,0,e-n.bottom));c<o&&c<=(i.classList.contains("cap")?L:0)&&(s=i,o=c)}return s}#s(t=!1){let e=new Set([...this.#t.values()].flatMap(o=>o.names)),a=performance.now(),s=[];for(let[o,i]of this.#e)e.has(o)||(!t&&a-i<k?setTimeout(()=>this.#s(),k-(a-i)):(this.#e.delete(o),s.push([o,!1])));for(let o of e)this.#e.has(o)||(this.#e.set(o,a),s.push([o,!0]));if(s.length){this.#o();for(let[o,i]of s)this.dispatchEvent(new CustomEvent("blip-input",{detail:{name:o,down:i},bubbles:!0,composed:!0}))}}#o(){let t=e=>this.#e.has(e)||this.#a.has(e);for(let e of this.shadowRoot.querySelectorAll("[data-name]"))e.setAttribute("aria-pressed",t(e.dataset.name));for(let e of this.shadowRoot.querySelectorAll(".station")){let a=m(Number(e.dataset.who)),s=n=>t(a+n)?1:0,o=s("right")-s("left"),i=s("down")-s("up");o&&i&&(o*=Math.SQRT1_2,i*=Math.SQRT1_2),e.style.setProperty("--dx",o),e.style.setProperty("--dy",i)}}};customElements.get("blip-deck")||customElements.define("blip-deck",u);})();
+        <div class="caps" part="buttons">${d}</div>
+      </div></div>`};this.shadowRoot.innerHTML=`<style>${v}</style><div class="panel" part="panel">${o(0)}${s===2?o(1):""}<slot></slot></div>`,this.#o()}#c=t=>{if(t.type==="touchstart"){t.preventDefault();for(let a of t.changedTouches)this.#d(a.identifier,a.clientX,a.clientY)}let e=new Set;for(let a of t.touches)e.add(a.identifier),this.#r(a.identifier,a.clientX,a.clientY);for(let a of this.#t.keys())typeof a=="number"&&!e.has(a)&&this.#t.delete(a);this.#s()};#p=t=>{if(t.pointerType==="touch")return;let e="p"+t.pointerId;if(t.type==="pointerdown"){t.preventDefault();try{this.setPointerCapture(t.pointerId)}catch{}this.#d(e,t.clientX,t.clientY)}else t.type==="pointermove"?this.#r(e,t.clientX,t.clientY):this.#t.delete(e);this.#s()};#d(t,e,a){let s=this.#l(e,a,".stick, .dpad, .cap");if(!s)return;let o=s.dataset.kind||"cap",n=Number(s.closest(".station").dataset.who);this.#t.set(t,{kind:o,who:n,el:s,gate:o==="stick"&&g(e,a,this.tuning),names:[]}),this.#r(t,e,a)}#r(t,e,a){let s=this.#t.get(t);if(!s)return;let o=b(s.who);if(s.kind==="stick")s.names=s.gate(e,a).map(n=>o+n);else if(s.kind==="dpad"){let n=s.el.getBoundingClientRect();s.names=u((e-n.left)/(n.width/2)-1,(a-n.top)/(n.height/2)-1).map(i=>o+i)}else{let n=this.#l(e,a,`.station[data-who="${s.who}"] .cap`);s.names=n?[n.dataset.name]:[]}}#l(t,e,a){let s=null,o=1/0;for(let n of this.shadowRoot.querySelectorAll(a)){let i=n.getBoundingClientRect();if(!i.width)continue;let p=Math.hypot(Math.max(i.left-t,0,t-i.right),Math.max(i.top-e,0,e-i.bottom));p<o&&p<=(n.classList.contains("cap")?L:0)&&(s=n,o=p)}return s}#s(t=!1){let e=new Set([...this.#t.values()].flatMap(o=>o.names)),a=performance.now(),s=[];for(let[o,n]of this.#e)e.has(o)||(!t&&a-n<k?setTimeout(()=>this.#s(),k-(a-n)):(this.#e.delete(o),s.push([o,!1])));for(let o of e)this.#e.has(o)||(this.#e.set(o,a),s.push([o,!0]));if(s.length){this.#o();for(let[o,n]of s)this.dispatchEvent(new CustomEvent("blip-input",{detail:{name:o,down:n},bubbles:!0,composed:!0}))}}#o(){let t=e=>this.#e.has(e)||this.#a.has(e);for(let e of this.shadowRoot.querySelectorAll("[data-name]"))e.setAttribute("aria-pressed",t(e.dataset.name));for(let e of this.shadowRoot.querySelectorAll(".station")){let a=b(Number(e.dataset.who)),s=i=>t(a+i)?1:0,o=s("right")-s("left"),n=s("down")-s("up");o&&n&&(o*=Math.SQRT1_2,n*=Math.SQRT1_2),e.style.setProperty("--dx",o),e.style.setProperty("--dy",n)}}};customElements.get("blip-deck")||customElements.define("blip-deck",f);})();
