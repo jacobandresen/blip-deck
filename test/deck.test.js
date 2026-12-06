@@ -4,22 +4,25 @@ import { box, hold, pointer, touch } from './setup.js';
 
 const { BlipDeck, LABELS } = await import('../src/index.js');
 
-let deck, events;
-/** A deck with `attrs`, its parts laid out: per station a 200px column, stick or cross at 0-80, buttons at 100 and 150. */
+let deck, events, turns;
+/** A deck with `attrs`, its parts laid out: per station a 200px column, stick, cross or dial at 0-80, buttons at 100 and 150. */
 function make(attrs = '') {
   document.body.innerHTML = `<blip-deck ${attrs}></blip-deck>`;
   deck = document.body.firstChild;
   events = [];
   deck.addEventListener('blip-input', (e) => events.push(`${e.detail.name} ${e.detail.down ? 'down' : 'up'}`));
+  turns = [];
+  deck.addEventListener('blip-turn', (e) => turns.push([e.detail.name, e.detail.turn]));
   layout();
   return deck;
 }
 function layout() {
   for (const st of $$('.station')) {
     const x = 200 * Number(st.dataset.who);
-    const pad = deck.getAttribute('controls') === 'pad'; // the one not shown has no box, as in a browser
-    box(st.querySelector('.stick'), x, 0, pad ? 0 : 80, 100);
-    box(st.querySelector('.dpad'), x, 0, pad ? 80 : 0, 80);
+    const controls = deck.getAttribute('controls') || 'stick'; // the ones not shown have no box, as in a browser
+    box(st.querySelector('.stick'), x, 0, controls === 'stick' ? 80 : 0, 100);
+    box(st.querySelector('.dpad'), x, 0, controls === 'pad' ? 80 : 0, 80);
+    box(st.querySelector('.dial'), x, 0, controls === 'dial' ? 80 : 0, 80);
     st.querySelectorAll('.cap').forEach((cap, i) => box(cap, x + 100 + 50 * i, 20, 40, 40));
   }
 }
@@ -182,4 +185,207 @@ test('no context menu from a long press', () => {
   const e = new Event('contextmenu', { cancelable: true });
   deck.dispatchEvent(e);
   assert.ok(e.defaultPrevented);
+});
+
+// ---- The joystick, held fast ----
+
+test('a pointer whose capture is lost lets go of what it held', () => {
+  pointer(deck, 'pointerdown', 40, 50);
+  pointer(deck, 'pointermove', 40, 20);
+  assert.deepEqual(take(), ['up down']);
+  hold();
+  pointer(deck, 'lostpointercapture', 40, 20);
+  assert.deepEqual(take(), ['up up']);
+  pointer(deck, 'pointermove', 40, 90); // nothing held any more
+  assert.deepEqual(take(), []);
+});
+
+test('a page put away lets go of everything; coming back holds nothing', () => {
+  const hidden = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => on }); document.dispatchEvent(new Event('visibilitychange')); };
+  touch(deck, 'touchstart', [[1, 120, 40]]);
+  assert.deepEqual(take(), ['button1 down']);
+  hidden(false);
+  assert.deepEqual(take(), [], 'shown again: nothing to let go of');
+  hidden(true);
+  assert.deepEqual(take(), ['button1 up']);
+  touch(deck, 'touchstart', [[2, 120, 40]]);
+  take();
+  deck.remove(); // a deck taken out of the page no longer listens
+  take();
+  hidden(true);
+  assert.deepEqual(take(), []);
+  hidden(false);
+});
+
+test('a thumb just off the stick takes it; one well off does not', () => {
+  pointer(deck, 'pointerdown', -10, 50); // 10px left of the stick's box: within the slop
+  pointer(deck, 'pointermove', -10, 20);
+  assert.deepEqual(take(), ['up down']);
+  pointer(deck, 'pointerup', -10, 20);
+  hold();
+  pointer(deck, 'pointerdown', -20, 50, { pointerId: 2 });
+  pointer(deck, 'pointermove', -20, 20, { pointerId: 2 });
+  assert.deepEqual(take(), ['up up']);
+});
+
+test('the stick holds two directions on a diagonal and drops one when the thumb swings back straight', () => {
+  pointer(deck, 'pointerdown', 40, 50);
+  pointer(deck, 'pointermove', 70, 20);
+  assert.deepEqual(take().sort(), ['right down', 'up down']);
+  hold();
+  pointer(deck, 'pointermove', 80, 50);
+  assert.deepEqual(take(), ['up up']);
+});
+
+// ---- The dial ----
+
+/** Where a finger is, `r` px from the dial's centre (40, 40) at `deg` degrees (0 = right, clockwise). */
+const on = (deg, r = 30, cx = 40) => [cx + r * Math.cos(deg * Math.PI / 180), 40 + r * Math.sin(deg * Math.PI / 180)];
+const sum = () => turns.reduce((s, [, t]) => s + t, 0);
+const deg = (rad) => Math.round(rad * 180 / Math.PI);
+
+test('controls="dial" draws a dial in each station, named for its player', () => {
+  make('controls="dial" seats="2"');
+  assert.deepEqual($$('.dial').map((d) => [d.dataset.name, d.getAttribute('part'), d.getAttribute('aria-label')]),
+    [['dial', 'dial', 'Dial'], ['p2dial', 'dial', 'Dial']]);
+  deck.labels = { dial: 'Drehknopf' };
+  assert.equal($('.dial').getAttribute('aria-label'), 'Drehknopf');
+});
+
+test('grabbing the dial holds it; letting go releases it; a grab that does not turn turns nothing', () => {
+  make('controls="dial"');
+  pointer(deck, 'pointerdown', ...on(0));
+  assert.deepEqual(take(), ['dial down']);
+  assert.equal($('.dial').getAttribute('aria-pressed'), 'true');
+  pointer(deck, 'pointermove', ...on(0));
+  hold();
+  pointer(deck, 'pointerup', ...on(0));
+  assert.deepEqual(take(), ['dial up']);
+  assert.deepEqual(turns, []);
+});
+
+test('a turn fires blip-turn by how far it went: clockwise positive, back negative', () => {
+  make('controls="dial"');
+  pointer(deck, 'pointerdown', ...on(0));
+  for (let a = 10; a <= 90; a += 10) pointer(deck, 'pointermove', ...on(a));
+  assert.equal(turns.length, 9);
+  assert.ok(turns.every(([name, t]) => name === 'dial' && deg(t) === 10));
+  assert.equal(deg(sum()), 90);
+  turns.length = 0;
+  for (let a = 80; a >= -90; a -= 10) pointer(deck, 'pointermove', ...on(a));
+  assert.equal(deg(sum()), -180);
+  assert.deepEqual(take(), ['dial down'], 'turning is not a press: dial stays down');
+});
+
+test('a turn across the back of the knob goes the short way round', () => {
+  make('controls="dial"');
+  pointer(deck, 'pointerdown', ...on(170));
+  pointer(deck, 'pointermove', ...on(-170)); // 170 to 190 degrees: 20 on, not 340 back
+  assert.equal(deg(sum()), 20);
+  pointer(deck, 'pointermove', ...on(170));
+  assert.equal(deg(sum()), 0);
+});
+
+test('a whole turn and more adds up; a fast one in big steps too', () => {
+  make('controls="dial"');
+  pointer(deck, 'pointerdown', ...on(0));
+  for (let a = 5; a <= 540; a += 5) pointer(deck, 'pointermove', ...on(a));
+  assert.equal(deg(sum()), 540);
+  turns.length = 0;
+  for (let a = 540 - 170; a >= 0; a -= 170) pointer(deck, 'pointermove', ...on(a)); // under half a turn a step
+  assert.equal(deg(sum()), -510);
+});
+
+test('near the middle a finger turns nothing, and coming out of it starts afresh without a jump', () => {
+  make('controls="dial"');
+  pointer(deck, 'pointerdown', ...on(0, 5)); // 5px from the centre: under 15% of 80px
+  pointer(deck, 'pointermove', ...on(180, 5));
+  assert.deepEqual(turns, []);
+  assert.deepEqual(take(), ['dial down'], 'the middle still holds the dial');
+  pointer(deck, 'pointermove', ...on(90));
+  assert.deepEqual(turns, [], 'the first angle out of the middle is where it starts');
+  pointer(deck, 'pointermove', ...on(100));
+  assert.equal(deg(sum()), 10);
+  pointer(deck, 'pointermove', ...on(0, 3));
+  pointer(deck, 'pointermove', ...on(-90));
+  assert.equal(deg(sum()), 10, 'through the middle: no half-turn jump');
+});
+
+test('the ring round the dial grabs it; beyond the ring nothing does', () => {
+  make('controls="dial"');
+  pointer(deck, 'pointerdown', ...on(180, 65)); // 25px past the rim of a 40px-radius knob: within 35% of 80px
+  pointer(deck, 'pointermove', ...on(170, 65));
+  assert.deepEqual(take(), ['dial down']);
+  assert.equal(deg(sum()), -10);
+  hold();
+  pointer(deck, 'pointerup', ...on(170, 65));
+  assert.deepEqual(take(), ['dial up']);
+  pointer(deck, 'pointerdown', ...on(180, 70), { pointerId: 2 }); // 30px past the rim: outside the ring
+  assert.deepEqual(take(), []);
+});
+
+test('a button inside the dial\'s ring is still the button', () => {
+  make('controls="dial" buttons=\'["SERVE"]\'');
+  pointer(deck, 'pointerdown', 110, 40); // inside the cap at 100-140, and 70px from the dial's centre
+  assert.deepEqual(take(), ['button1 down']);
+});
+
+test('one finger turns the dial while another holds a button; each lets go alone', () => {
+  make('controls="dial" buttons=\'["SERVE"]\'');
+  touch(deck, 'touchstart', [[1, ...on(0)]]);
+  touch(deck, 'touchstart', [[1, ...on(0)], [2, 120, 40]], [[2, 120, 40]]);
+  assert.deepEqual(take(), ['dial down', 'button1 down']);
+  touch(deck, 'touchmove', [[1, ...on(30)], [2, 125, 40]]);
+  assert.equal(deg(sum()), 30);
+  hold();
+  touch(deck, 'touchend', [[2, 125, 40]], [[1, ...on(30)]]);
+  assert.deepEqual(take(), ['dial up']);
+  touch(deck, 'touchend', [], [[2, 125, 40]]);
+  assert.deepEqual(take(), ['button1 up']);
+});
+
+test('a second finger on a held dial turns it too, each from where it is', () => {
+  make('controls="dial"');
+  touch(deck, 'touchstart', [[1, ...on(0)]]);
+  touch(deck, 'touchstart', [[1, ...on(0)], [2, ...on(180)]], [[2, ...on(180)]]);
+  touch(deck, 'touchmove', [[1, ...on(10)], [2, ...on(190)]]);
+  assert.equal(deg(sum()), 20);
+  assert.deepEqual(take(), ['dial down'], 'one dial, held once');
+});
+
+test('station two\'s dial has its own names and its own hand', () => {
+  make('controls="dial" seats="2"');
+  pointer(deck, 'pointerdown', ...on(0, 30, 240));
+  pointer(deck, 'pointermove', ...on(45, 30, 240));
+  assert.deepEqual(take(), ['p2dial down']);
+  assert.deepEqual(turns.map(([n, t]) => [n, deg(t)]), [['p2dial', 45]]);
+  deck.turnTo(1.5, 1);
+  assert.equal($$('.station')[1].style.getPropertyValue('--turn'), '1.5rad');
+  assert.equal($$('.station')[0].style.getPropertyValue('--turn'), '0rad');
+});
+
+test('turnTo() turns the hand and keeps it through a redraw; it fires nothing', () => {
+  make('controls="dial"');
+  deck.turnTo(-2);
+  assert.equal($('.station').style.getPropertyValue('--turn'), '-2rad');
+  deck.setAttribute('buttons', '["A"]');
+  assert.equal($('.station').style.getPropertyValue('--turn'), '-2rad');
+  assert.deepEqual(take(), []);
+  assert.deepEqual(turns, []);
+});
+
+test('release() lets go of a held dial', () => {
+  make('controls="dial"');
+  pointer(deck, 'pointerdown', ...on(0));
+  deck.release();
+  assert.deepEqual(take(), ['dial down', 'dial up']);
+  pointer(deck, 'pointermove', ...on(40));
+  assert.deepEqual(turns, [], 'a released dial turns no more');
+});
+
+test('a dial that is not shown takes no press', () => {
+  pointer(deck, 'pointerdown', 40, 40); // controls="stick": the dial has no box
+  pointer(deck, 'pointermove', 60, 40);
+  assert.deepEqual(turns, []);
+  assert.ok(!take().includes('dial down'));
 });

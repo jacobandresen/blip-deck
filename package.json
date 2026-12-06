@@ -1,6 +1,6 @@
 {
   "name": "blip-deck",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "An arcade control deck web component: a joystick or d-pad and buttons, made for one player, for touch, mouse and pen.",
   "type": "module",
   "license": "MIT",

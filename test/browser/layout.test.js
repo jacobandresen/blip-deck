@@ -10,7 +10,7 @@ const SCRIPT = readFileSync(new URL('../../dist/blip-deck.js', import.meta.url),
 const UPRIGHT = [320, 375, 430, 768, 1000, 1280, 1440];
 const LANDSCAPE = [[667, 375], [844, 390], [1180, 820]];
 const CASES = [];
-for (const controls of ['stick', 'pad'])
+for (const controls of ['stick', 'pad', 'dial'])
   for (const seats of ['1', '2'])
     for (const buttons of ['[""]', '["FIRE"]', '["FIRE","JUMP"]', '["SPECIAL","ESCAPE"]'])
       CASES.push({ controls, seats, buttons });
@@ -19,7 +19,7 @@ let browser;
 before(async () => { browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined }); });
 after(() => browser?.close());
 
-/** The boxes of what is drawn: the stick (washer and ball) or cross, each button, each legend. */
+/** The boxes of what is drawn: the stick (washer and ball), cross or dial (with its grab ring), each button, each legend. */
 function measure() {
   const deck = document.querySelector('blip-deck'), root = deck.shadowRoot;
   const r = (el) => { const b = el.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, w: b.width }; };
@@ -30,7 +30,8 @@ function measure() {
     if (stick.getBoundingClientRect().width) {
       const w = r(st.querySelector('.washer')), ball = r(st.querySelector('.ball'));
       parts.push({ name: `stick ${who}`, l: Math.min(w.l, ball.l), t: Math.min(w.t, ball.t), r: Math.max(w.r, ball.r), b: Math.max(w.b, ball.b) });
-    } else parts.push({ name: `cross ${who}`, ...r(st.querySelector('.dpad svg')) });
+    } else if (st.querySelector('.dial').getBoundingClientRect().width) parts.push({ name: `dial ${who}`, ...r(st.querySelector('.dial')) });
+    else parts.push({ name: `cross ${who}`, ...r(st.querySelector('.dpad svg')) });
     st.querySelectorAll('.cap').forEach((c, i) => parts.push({ name: `button ${who}.${i}`, ...r(c) }));
     st.querySelectorAll('.legend').forEach((c, i) => parts.push({ name: `legend ${who}.${i}`, ...r(c), cut: c.scrollWidth > c.clientWidth + 1 }));
   }
