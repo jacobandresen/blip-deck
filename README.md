@@ -5,7 +5,7 @@ stations if you want them). It plays well
 with thumbs, a mouse or a pen, and it tells you what was pressed.
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.0.0/dist/blip-deck.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.1.0/dist/blip-deck.js"></script>
 
 <blip-deck buttons='["FIRE","JUMP"]'></blip-deck>
 
@@ -23,7 +23,7 @@ shadow root, so page styles cannot break it.
 
 | Attribute  | Values                    | Default    |                                                         |
 |------------|---------------------------|------------|---------------------------------------------------------|
-| `controls` | `stick`, `pad`            | `stick`    | a joystick or a d-pad                                   |
+| `controls` | `stick`, `pad`, `dial`    | `stick`    | a joystick, a d-pad or a spinner knob                   |
 | `buttons`  | JSON list of 1–2 legends  | `[""]`     | `'["FIRE","JUMP"]'`; `""` draws a button with no legend |
 | `seats`    | `1`, `2`                  | `1`        | stations on the panel                                   |
 | `layout`   | `upright`, `landscape`    | `upright`  | a panel under the screen, or controls in its gutters    |
@@ -35,6 +35,10 @@ in the corners, letting every other touch through to the game.
 
 - **`blip-input`** fires on every change, with `detail: { name, down }`. Names are `up`, `down`, `left`, `right`,
   `button1`, `button2`, and the same with a `p2` prefix for station two (`p2up`, `p2button1`).
+- **`blip-turn`** fires as a dial turns, with `detail: { name, turn }`: `name` is `dial` (`p2dial`), `turn` the radians
+  turned since the last event, clockwise positive. Grabbing the dial holds `dial` (a `blip-input`), so a page can tell a
+  tap from a turn. A dial is grabbed on a ring round it too, and a finger near its middle turns nothing.
+- **`turnTo(radians, who)`** sets a dial's hand (station `who`, 0 or 1): mirror what it steers.
 - **`press(name, down)`** lights a control without firing: mirror the keyboard or a gamepad on the deck.
 - **`release()`** lets go of everything held, firing the releases (when the game pauses, say).
 - **`tuning`** sets the stick's feel: `{ engage: 16, release: 9, hyst: 8, maxR: 46 }` (pixels and degrees).
@@ -49,7 +53,7 @@ second button a little higher, as on an arcade cabinet; a pressed button lights 
 
 Every station, stick, arm and button carries a role and a label, and buttons report `aria-pressed`. Labels are
 English until you hand the deck your own: `deck.labels = { player: 'Spieler {n}', stick: 'Steuerknüppel', pad:
-'Steuerkreuz', button: 'Knopf {n}', up: 'Hoch', down: 'Runter', left: 'Links', right: 'Rechts' }`. The legends
+'Steuerkreuz', dial: 'Drehknopf', button: 'Knopf {n}', up: 'Hoch', down: 'Runter', left: 'Links', right: 'Rechts' }`. The legends
 are yours already: they are what you pass in `buttons`.
 
 ## Styling

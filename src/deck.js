@@ -5,14 +5,18 @@
 //   deck.addEventListener('blip-input', (e) => console.log(e.detail.name, e.detail.down));
 //
 // Names: up, down, left, right, button1, button2 for station one; p2up … p2button2 for station two.
+// controls="dial" draws a spinner knob instead: grabbing it holds `dial`, and every turn fires `blip-turn` with
+// detail { name, turn } (radians, clockwise positive); turnTo(radians, who) sets the knob's hand.
 import STYLE from './blip-deck.css'; // inlined as text by the build (tools/build.mjs) and the tests (test/css.js)
 import { gate, cross } from './gate.js';
 
 const DIRS = ['up', 'right', 'down', 'left'];
 /** English text for screen readers; set deck.labels to translate ({n} is the player or button number). */
-export const LABELS = { player: 'Player {n}', stick: 'Joystick', pad: 'D-pad', button: 'Button {n}',
+export const LABELS = { player: 'Player {n}', stick: 'Joystick', pad: 'D-pad', dial: 'Dial', button: 'Button {n}',
   up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
-const SLOP = 12; // px around a button that still presses it: thumbs are wider than they look
+const SLOP = 12; // px around a control that still takes it: thumbs are wider than they look
+const RING = 0.35; // the dial is grabbed this share of its width beyond its rim: a thumb need not cover the knob
+const MIDDLE = 0.15; // a share of the dial's width round its centre where a finger's angle jumps: turns there do not count
 const MIN_PRESS = 20; // ms a press lasts at least: a game that reads input once a frame sees even the quickest tap
 // The cross: a rounded plus in a 100-unit box.
 const PLUS = 'M38 2H62Q68 2 68 8V29Q68 32 71 32H92Q98 32 98 38V62Q98 68 92 68H71Q68 68 68 71V92Q68 98 62 98H38Q32 98 32 92V71Q32 68 29 68H8Q2 68 2 62V38Q2 32 8 32H29Q32 32 32 29V8Q32 2 38 2Z';
@@ -27,6 +31,7 @@ export class BlipDeck extends HTMLElement {
   #contacts = new Map(); // touch or pointer id -> { kind, who, el, gate?, names }
   #held = new Map(); // names the deck's own controls hold -> when they went down
   #shown = new Set(); // names lit by press(): the keyboard or a gamepad, mirrored
+  #turns = [0, 0]; // each station's dial hand, in radians (turnTo)
   /** Stick feel ({ engage, release, hyst, maxR }, see gate.js). */
   tuning = {};
 
@@ -36,12 +41,19 @@ export class BlipDeck extends HTMLElement {
     this.addEventListener('touchstart', this.#onTouch, { passive: false });
     for (const type of ['touchmove', 'touchend', 'touchcancel']) this.addEventListener(type, this.#onTouch);
     this.addEventListener('pointerdown', this.#onPointer);
-    for (const type of ['pointermove', 'pointerup', 'pointercancel']) this.addEventListener(type, this.#onPointer);
+    // a lost capture is a pointer the deck will hear no more of
+    for (const type of ['pointermove', 'pointerup', 'pointercancel', 'lostpointercapture']) this.addEventListener(type, this.#onPointer);
     this.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  connectedCallback() { this.#render(); }
-  disconnectedCallback() { this.release(); }
+  connectedCallback() {
+    document.addEventListener('visibilitychange', this.#onHidden);
+    this.#render();
+  }
+  disconnectedCallback() {
+    document.removeEventListener('visibilitychange', this.#onHidden);
+    this.release();
+  }
   attributeChangedCallback() { if (this.isConnected) this.#render(); }
 
   get labels() { return this.#labels; }
@@ -54,6 +66,12 @@ export class BlipDeck extends HTMLElement {
   press(name, down) {
     if (down) this.#shown.add(name);
     else this.#shown.delete(name);
+    this.#paint();
+  }
+
+  /** Turn station `who`'s dial hand to `radians` (mirror what the dial steers). */
+  turnTo(radians, who = 0) {
+    this.#turns[who] = radians;
     this.#paint();
   }
 
@@ -89,6 +107,9 @@ export class BlipDeck extends HTMLElement {
         <div class="dpad" part="dpad" data-kind="dpad" role="group" aria-label="${escape(t.pad)}">
           <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="plastic" x2="0" y2="1"><stop offset="0"/><stop offset=".55"/><stop offset="1"/></linearGradient></defs><path d="${PLUS}"/><circle cx="50" cy="50" r="7"/></svg>${arms}
         </div>
+        <div class="dial" part="dial" data-kind="dial" data-name="${p}dial" role="button" aria-label="${escape(t.dial)}">
+          <span class="knob"><span class="hand"></span></span>
+        </div>
         <div class="caps" part="buttons">${caps}</div>
       </div></div>`;
     };
@@ -113,6 +134,9 @@ export class BlipDeck extends HTMLElement {
     this.#update();
   };
 
+  // A page put away (another app, a locked phone) sends no lifts: let go of everything rather than hold it.
+  #onHidden = () => { if (document.hidden) this.release(); };
+
   #onPointer = (e) => {
     if (e.pointerType === 'touch') return; // touches are handled above
     const id = 'p' + e.pointerId;
@@ -126,11 +150,11 @@ export class BlipDeck extends HTMLElement {
   };
 
   #start(id, x, y) {
-    const el = this.#hit(x, y, '.stick, .dpad, .cap');
+    const el = this.#hit(x, y, '.stick, .dpad, .dial, .cap');
     if (!el) return;
     const kind = el.dataset.kind || 'cap';
     const who = Number(el.closest('.station').dataset.who);
-    this.#contacts.set(id, { kind, who, el, gate: kind === 'stick' && gate(x, y, this.tuning), names: [] });
+    this.#contacts.set(id, { kind, who, el, gate: kind === 'stick' && gate(x, y, this.tuning), names: [], angle: null });
     this.#move(id, x, y);
   }
 
@@ -139,6 +163,7 @@ export class BlipDeck extends HTMLElement {
     if (!c) return;
     const p = prefix(c.who);
     if (c.kind === 'stick') c.names = c.gate(x, y).map((d) => p + d);
+    else if (c.kind === 'dial') this.#turn(c, x, y);
     else if (c.kind === 'dpad') {
       const r = c.el.getBoundingClientRect();
       c.names = cross((x - r.left) / (r.width / 2) - 1, (y - r.top) / (r.height / 2) - 1).map((d) => p + d);
@@ -149,14 +174,28 @@ export class BlipDeck extends HTMLElement {
     }
   }
 
-  /** The visible control nearest to x, y (inside, or within SLOP of a button). */
+  /** A finger on the dial: hold it, and fire each turn it makes about the knob's centre. */
+  #turn(c, x, y) {
+    c.names = [c.el.dataset.name];
+    const r = c.el.getBoundingClientRect(), dx = x - (r.left + r.width / 2), dy = y - (r.top + r.height / 2);
+    if (Math.hypot(dx, dy) < r.width * MIDDLE) { c.angle = null; return; }
+    const a = Math.atan2(dy, dx), last = c.angle;
+    c.angle = a;
+    if (last === null || a === last) return;
+    const turn = ((a - last + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; // the short way round, across ±π too
+    this.dispatchEvent(new CustomEvent('blip-turn', { detail: { name: c.names[0], turn }, bubbles: true, composed: true }));
+  }
+
+  /** The visible control nearest to x, y: inside it, within SLOP of it, or on the dial's ring. */
   #hit(x, y, selector) {
     let best = null, bestD = Infinity;
     for (const el of this.shadowRoot.querySelectorAll(selector)) {
       const r = el.getBoundingClientRect();
       if (!r.width) continue;
-      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
-      if (d < bestD && d <= (el.classList.contains('cap') ? SLOP : 0)) { best = el; bestD = d; }
+      const dial = el.classList.contains('dial');
+      const d = dial ? Math.max(0, Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) - r.width / 2)
+        : Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (d < bestD && d <= (dial ? r.width * RING : SLOP)) { best = el; bestD = d; }
     }
     return best;
   }
@@ -189,6 +228,7 @@ export class BlipDeck extends HTMLElement {
       if (x && y) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; } // a diagonal leans as far as a straight push
       st.style.setProperty('--dx', x);
       st.style.setProperty('--dy', y);
+      st.style.setProperty('--turn', `${this.#turns[Number(st.dataset.who)]}rad`);
     }
   }
 }

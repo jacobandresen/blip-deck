@@ -9,7 +9,11 @@ export const TUNING = { engage: 16, release: 9, hyst: 8, maxR: 46 };
 
 /** A gate for one drag starting at x, y. move(x, y) returns the directions held, as a list. */
 export function gate(x, y, tuning = {}) {
-  const t = { ...TUNING, ...tuning };
+  // Only real numbers tune: a key left undefined keeps its default (it would otherwise never let go).
+  const t = { ...TUNING };
+  for (const k in TUNING) if (Number.isFinite(tuning[k])) t[k] = tuning[k];
+  // Letting go at or past where it engages would flicker on and off between the two.
+  t.release = Math.min(t.release, t.engage - 1);
   const pivot = { x, y };
   let sector = -1;
 

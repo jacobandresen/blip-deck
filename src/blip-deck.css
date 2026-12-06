@@ -1,5 +1,5 @@
 /* <blip-deck>'s look, inside its shadow root. Everything is drawn with CSS and one inline SVG: no images or fonts.
-   Theme it from outside with these custom properties, or with ::part(panel | station | stick | dpad | buttons | button):
+   Theme it from outside with these custom properties, or with ::part(panel | station | stick | dpad | dial | buttons | button):
      --blip-deck-tilt      how far the panel leans back (24deg; 0 in landscape)
      --blip-deck-cap       a button's size (sized from the station's width by default)
      --blip-deck-panel     the panel's background
@@ -71,10 +71,10 @@
 .station + .station { box-shadow: inset 2px 0 0 -1px #0009, inset 3px 0 0 -1px #ffffff0c; }
 
 /* ---- Joystick: a washer flat on the panel, a chrome shaft and a red ball standing up out of it ---- */
-.stick, .dpad { position: relative; flex: none; width: var(--stick-w); aspect-ratio: 1; }
+.stick, .dpad, .dial { position: relative; flex: none; width: var(--stick-w); aspect-ratio: 1; }
 /* the stick's box holds the ball standing above the washer, so nothing overlaps it */
 .stick { aspect-ratio: auto; height: calc(var(--cap) * 2.4); }
-:host([controls="pad"]) .stick, :host(:not([controls="pad"])) .dpad { display: none; }
+:host(:is([controls="pad"], [controls="dial"])) .stick, :host(:not([controls="pad"])) .dpad, :host(:not([controls="dial"])) .dial { display: none; }
 .stick { transform-style: preserve-3d; cursor: grab; }
 .washer {
   position: absolute;
@@ -150,6 +150,26 @@
 .arm.left  { --to: 90deg;  inset: 37% 50% 37% 8%; }
 .arm.right { --to: 270deg; inset: 37% 8% 37% 50%; }
 .arm[aria-pressed="true"] { opacity: 0.95; }
+
+/* ---- Dial: a spinner knob sunk in the panel, a chrome cap and a knurled top that turns (--turn, set by turnTo) ---- */
+.dial { border-radius: 50%; cursor: grab; transform-style: preserve-3d;
+  background: radial-gradient(circle at 50% 40%, #313136, #17171a 55%, #08080a);
+  box-shadow: 0 2px 5px #0009, inset 0 2px 5px #000c, inset 0 -1px 0 #ffffff10; }
+/* the ring round it grabs it too (RING in deck.js): a faint groove in the panel says so */
+.dial::before { content: ''; position: absolute; inset: -16%; border-radius: 50%; pointer-events: none;
+  box-shadow: inset 0 0 0 1px #ffffff0d, 0 0 0 1px #0006; }
+.knob { position: absolute; inset: 7%; border-radius: 50%; transform: translateZ(5px);
+  background: conic-gradient(from -50deg, #e4e6e9, #8a8d92 24%, #45474b 50%, #8a8d92 76%, #e4e6e9);
+  box-shadow: inset 0 1px #fff9, 0 2px 0 #73757a, 0 4px 0 #292b2e, 0 6px 0 #101113, 2px 9px 6px #000c; }
+.hand { position: absolute; inset: 4%; border-radius: 50%; transform: rotate(var(--turn, 0rad));
+  background: radial-gradient(ellipse at 33% 22%, #ffffff29, transparent 48%),
+    radial-gradient(circle, transparent 61%, #08090a 63% 65%, transparent 67%),
+    repeating-conic-gradient(from 0deg, #48494d 0 3deg, #1a1b1e 5deg 9deg, #35363a 10deg);
+  box-shadow: inset 0 0 0 1px #ffffff14, inset 0 3px 5px #ffffff1f; }
+/* the pointer groove: where the hand points */
+.hand::after { content: ''; position: absolute; left: calc(50% - 2px); top: 8%; width: 4px; height: 26%; border-radius: 2px;
+  background: linear-gradient(#ff6a52, #a0120a); box-shadow: 0 0 4px #ff6a5280; }
+.dial[aria-pressed="true"] .knob { filter: brightness(1.12); }
 
 /* ---- Buttons: a dome of coloured plastic in a machined bezel, the legend printed above ---- */
 .caps {
@@ -252,5 +272,5 @@
 :host([layout="landscape"]) .station[data-who="1"] .row { align-items: flex-end; padding-right: max(10px, env(safe-area-inset-right)); }
 :host([layout="landscape"]:not([seats="2"])) .station { flex: 1; }
 :host([layout="landscape"]:not([seats="2"])) .row { flex-direction: row; justify-content: space-between; align-items: flex-end; }
-:host([layout="landscape"]) :is(.stick, .dpad, .cap) { pointer-events: auto; }
+:host([layout="landscape"]) :is(.stick, .dpad, .dial, .cap) { pointer-events: auto; }
 :host([layout="landscape"]) .caps { background: none; box-shadow: none; padding: 0; margin: 14px 0 0; }

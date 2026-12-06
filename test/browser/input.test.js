@@ -15,7 +15,8 @@ async function deckPage(attrs, { width = 420, height = 320, under = '' } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });
   const page = await context.newPage();
   await page.setContent(`<!doctype html><body style="margin:0;background:#000">${under}<blip-deck ${attrs}></blip-deck><script>${SCRIPT}
-    window.log = []; addEventListener('blip-input', (e) => log.push({ name: e.detail.name, down: e.detail.down, t: performance.now() }));</script></body>`);
+    window.log = []; addEventListener('blip-input', (e) => log.push({ name: e.detail.name, down: e.detail.down, t: performance.now() }));
+    window.turned = []; addEventListener('blip-turn', (e) => turned.push(e.detail));</script></body>`);
   const cdp = await context.newCDPSession(page);
   const deck = {
     page,
@@ -188,5 +189,148 @@ test('two fingers on the pad: the cross stays held while a button goes down and 
   await d.touch('touchEnd', []);
   await d.settle();
   assert.deepEqual(await d.events(), ['left up']);
+  await d.close();
+});
+
+// ---- The dial, under real fingers ----
+
+/** The dial's centre and radius, and touches round it: `deg` from the right, clockwise, `k` radii out. */
+async function dialOf(d, who = 1) {
+  const c = await d.at(`${who} dial`);
+  const pt = (id, deg, k = 0.75) => [id, c.x + Math.cos(deg * Math.PI / 180) * c.w / 2 * k, c.y + Math.sin(deg * Math.PI / 180) * c.w / 2 * k];
+  const turned = async () => (await d.page.evaluate(() => turned.splice(0))).reduce((s, t) => s + t.turn, 0) * 180 / Math.PI;
+  return { c, pt, turned };
+}
+
+test('a finger turns the dial: a half turn each way adds up to its degrees, and grabbing it holds it', async () => {
+  const d = await deckPage('controls="dial"');
+  const { pt, turned } = await dialOf(d);
+  await d.touch('touchStart', [pt(1, 0)]);
+  for (let a = 10; a <= 180; a += 10) await d.touch('touchMove', [pt(1, a)]);
+  assert.equal(Math.round(await turned()), 180);
+  for (let a = 170; a >= 0; a -= 10) await d.touch('touchMove', [pt(1, a)]);
+  assert.equal(Math.round(await turned()), -180);
+  await d.page.waitForTimeout(30);
+  await d.touch('touchEnd', []);
+  await d.settle();
+  assert.deepEqual(await d.events(), ['dial down', 'dial up']);
+  await d.close();
+});
+
+test('spinning the dial round and round keeps counting, past a whole turn, with a mouse too', async () => {
+  const d = await deckPage('controls="dial"');
+  const { pt, turned } = await dialOf(d);
+  const [, x0, y0] = pt(1, 0);
+  await d.page.mouse.move(x0, y0);
+  await d.page.mouse.down();
+  for (let a = 15; a <= 720; a += 15) { const [, x, y] = pt(1, a); await d.page.mouse.move(x, y); }
+  await d.page.mouse.up();
+  assert.equal(Math.round(await turned()), 720);
+  await d.close();
+});
+
+test('the dial is grabbed on the ring beside it, not past the ring; and a finger crossing the middle does not jump', async () => {
+  const d = await deckPage('controls="dial"');
+  const { pt, turned } = await dialOf(d);
+  await d.touch('touchStart', [pt(1, 180, 1.45)]); // past the rim, on the ring
+  await d.touch('touchMove', [pt(1, 190, 1.45)]);
+  assert.equal(Math.round(await turned()), 10);
+  await d.touch('touchMove', [pt(1, 0, 0.1)]); // through the middle
+  await d.touch('touchMove', [pt(1, 10)]);
+  await d.touch('touchMove', [pt(1, 20)]);
+  assert.equal(Math.round(await turned()), 10, 'only the turn after the middle counts');
+  await d.page.waitForTimeout(30);
+  await d.touch('touchEnd', []);
+  await d.settle();
+  await d.events();
+  await d.touch('touchStart', [pt(1, 180, 2.2)]); // well past the ring
+  await d.touch('touchMove', [pt(1, 190, 2.2)]);
+  assert.equal(await turned(), 0);
+  assert.deepEqual(await d.events(), []);
+  await d.close();
+});
+
+test('one finger turns the dial while another taps the button', async () => {
+  const d = await deckPage(`controls="dial" buttons='["SERVE"]'`);
+  const { pt, turned } = await dialOf(d);
+  const b = await d.at('1 button 1');
+  await d.touch('touchStart', [pt(1, 0)]);
+  await d.touch('touchMove', [pt(1, 20)]);
+  await d.touch('touchStart', [pt(1, 20), [2, b.x, b.y]]);
+  await d.touch('touchMove', [pt(1, 40), [2, b.x, b.y]]);
+  await d.page.waitForTimeout(30);
+  await d.touch('touchEnd', [[2, b.x, b.y]]);
+  await d.touch('touchMove', [pt(1, 60)]);
+  await d.settle();
+  assert.equal(Math.round(await turned()), 60);
+  assert.deepEqual(await d.events(), ['dial down', 'button1 down', 'button1 up']);
+  await d.touch('touchEnd', []);
+  await d.close();
+});
+
+test('turnTo() turns the hand the page sees, and a page put away lets go of a held dial', async () => {
+  const d = await deckPage('controls="dial"');
+  const { pt } = await dialOf(d);
+  const hand = () => d.page.evaluate(() => getComputedStyle(document.querySelector('blip-deck').shadowRoot.querySelector('.hand')).transform);
+  const before = await hand();
+  await d.page.evaluate(() => document.querySelector('blip-deck').turnTo(Math.PI / 2));
+  assert.notEqual(await hand(), before);
+  assert.match(await hand(), /^matrix\((-?0(\.0+)?|[-0-9.e]+), 1, -1,/, 'a quarter turn clockwise');
+  await d.touch('touchStart', [pt(1, 0)]);
+  await d.page.waitForTimeout(30);
+  await d.page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+  assert.deepEqual(await d.events(), ['dial down', 'dial up']);
+  await d.close();
+});
+
+test('station two\'s dial turns on its own', async () => {
+  const d = await deckPage('controls="dial" seats="2"', { width: 700 });
+  const two = await dialOf(d, 2);
+  await d.touch('touchStart', [two.pt(1, 90)]);
+  await d.touch('touchMove', [two.pt(1, 120)]);
+  const seen = await d.page.evaluate(() => turned.splice(0));
+  assert.deepEqual([...new Set(seen.map((t) => t.name))], ['p2dial']);
+  assert.equal(Math.round(seen.reduce((s, t) => s + t.turn, 0) * 180 / Math.PI), 30);
+  await d.touch('touchEnd', []);
+  await d.close();
+});
+
+// ---- The joystick, held fast ----
+
+test('a thumb landing just off the stick still takes it', async () => {
+  const d = await deckPage('');
+  const s = await d.at('1 stick');
+  const x = s.x - s.w / 2 - 8; // 8px left of the stick's box
+  await d.touch('touchStart', [[1, x, s.y]]);
+  await d.touch('touchMove', [[1, x, s.y - 40]]);
+  await d.page.waitForTimeout(30);
+  await d.touch('touchEnd', []);
+  await d.settle();
+  assert.deepEqual(await d.events(), ['up down', 'up up']);
+  await d.close();
+});
+
+test('the stick swings from one direction to its opposite at once, and round all eight in one drag', async () => {
+  const d = await deckPage('');
+  const s = await d.at('1 stick');
+  await d.touch('touchStart', [[1, s.x, s.y]]);
+  await d.touch('touchMove', [[1, s.x + 60, s.y]]); // past maxR: the centre follows to 14px right of the start
+  await d.page.waitForTimeout(30);
+  await d.touch('touchMove', [[1, s.x, s.y]]); // back where it began: left of the dragged centre, so left at once
+  await d.settle();
+  assert.deepEqual(await d.events(), ['right down', 'right up', 'left down']);
+  await d.page.waitForTimeout(30);
+  await d.touch('touchEnd', []);
+  await d.settle();
+  await d.events();
+  const seen = new Set();
+  await d.touch('touchStart', [[1, s.x, s.y]]);
+  for (let a = 0; a <= 360; a += 15) {
+    await d.touch('touchMove', [[1, s.x + 40 * Math.sin(a * Math.PI / 180), s.y - 40 * Math.cos(a * Math.PI / 180)]]);
+    await d.page.waitForTimeout(25);
+    for (const e of await d.events()) if (e.endsWith(' down')) seen.add(e.split(' ')[0]);
+  }
+  await d.touch('touchEnd', []);
+  assert.deepEqual([...seen].sort(), ['down', 'left', 'right', 'up']);
   await d.close();
 });
