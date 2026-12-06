@@ -5,7 +5,7 @@ stations if you want them). It plays well
 with thumbs, a mouse or a pen, and it tells you what was pressed.
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.1.0/dist/blip-deck.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.1.1/dist/blip-deck.js"></script>
 
 <blip-deck buttons='["FIRE","JUMP"]'></blip-deck>
 

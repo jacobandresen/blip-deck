@@ -74,6 +74,8 @@
 .stick, .dpad, .dial { position: relative; flex: none; width: var(--stick-w); aspect-ratio: 1; }
 /* the stick's box holds the ball standing above the washer, so nothing overlaps it */
 .stick { aspect-ratio: auto; height: calc(var(--cap) * 2.4); }
+/* the dial stands in the stick's column, so a deck is as deep with either (a page sizes its screen by the deck) */
+.dial { margin-block: calc((var(--cap) * 2.4 - var(--stick-w)) / 2); }
 :host(:is([controls="pad"], [controls="dial"])) .stick, :host(:not([controls="pad"])) .dpad, :host(:not([controls="dial"])) .dial { display: none; }
 .stick { transform-style: preserve-3d; cursor: grab; }
 .washer {
