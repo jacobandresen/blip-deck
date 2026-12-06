@@ -111,3 +111,17 @@ test('in a real browser a tap presses a button and a drag works the stick', asyn
   assert.deepEqual(await page.evaluate(() => seen), ['button1 down', 'button1 up', 'right down', 'right up']);
   await context.close();
 });
+
+test('a deck is as deep with a dial as with a stick, at every width: a page sizes its screen by it', async () => {
+  const page = await browser.newPage(), found = [];
+  for (const width of UPRIGHT) {
+    await page.setViewportSize({ width, height: 800 });
+    const deep = {};
+    for (const controls of ['stick', 'dial']) {
+      const { deck } = await draw(page, `controls="${controls}" buttons='["FIRE"]'`, '');
+      deep[controls] = Math.round(deck.b - deck.t);
+    }
+    if (deep.stick !== deep.dial) found.push(`${width}px: stick ${deep.stick}px, dial ${deep.dial}px`);
+  }
+  assert.deepEqual(found, []);
+});
