@@ -14,7 +14,7 @@ const DIRS = ['up', 'right', 'down', 'left'];
 /** English text for screen readers; set deck.labels to translate ({n} is the player or button number). */
 export const LABELS = { player: 'Player {n}', stick: 'Joystick', pad: 'D-pad', dial: 'Dial', button: 'Button {n}',
   up: 'Up', down: 'Down', left: 'Left', right: 'Right' };
-const SLOP = 12; // px around a control that still takes it: thumbs are wider than they look
+const REACH = 12; // px around a control that still takes it: thumbs are wider than they look (the reach attribute says more)
 const RING = 0.35; // the dial is grabbed this share of its width beyond its rim: a thumb need not cover the knob
 const MIDDLE = 0.15; // a share of the dial's width round its centre where a finger's angle jumps: turns there do not count
 const MIN_PRESS = 20; // ms a press lasts at least: a game that reads input once a frame sees even the quickest tap
@@ -25,14 +25,14 @@ const escape = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)}
 const prefix = (who) => (who ? 'p2' : '');
 
 export class BlipDeck extends HTMLElement {
-  static observedAttributes = ['buttons', 'seats'];
+  static observedAttributes = ['buttons', 'seats', 'reach'];
 
   #labels = LABELS;
   #contacts = new Map(); // touch or pointer id -> { kind, who, el, gate?, names }
   #held = new Map(); // names the deck's own controls hold -> when they went down
   #shown = new Set(); // names lit by press(): the keyboard or a gamepad, mirrored
   #turns = [0, 0]; // each station's dial hand, in radians (turnTo)
-  /** Stick feel ({ engage, release, hyst, maxR }, see gate.js). */
+  /** Stick feel ({ engage, release, hyst, maxR, straight }, see gate.js). */
   tuning = {};
 
   constructor() {
@@ -54,7 +54,7 @@ export class BlipDeck extends HTMLElement {
     document.removeEventListener('visibilitychange', this.#onHidden);
     this.release();
   }
-  attributeChangedCallback() { if (this.isConnected) this.#render(); }
+  attributeChangedCallback(name, was, is) { if (this.isConnected && was !== is) this.#render(); }
 
   get labels() { return this.#labels; }
   set labels(text) {
@@ -82,6 +82,8 @@ export class BlipDeck extends HTMLElement {
     this.#shown.clear();
     this.#paint();
   }
+
+  get #reach() { return Number(this.getAttribute('reach')) || REACH; }
 
   #buttons() {
     try {
@@ -113,7 +115,7 @@ export class BlipDeck extends HTMLElement {
         <div class="caps" part="buttons">${caps}</div>
       </div></div>`;
     };
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="panel" part="panel">${station(0)}${seats === 2 ? station(1) : ''}<slot></slot></div>`;
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="panel" part="panel" style="--reach:${this.hasAttribute('reach') ? this.#reach : 0}px">${station(0)}${seats === 2 ? station(1) : ''}<slot></slot></div>`;
     this.#paint();
   }
 
@@ -122,7 +124,7 @@ export class BlipDeck extends HTMLElement {
   #onTouch = (e) => {
     if (e.type === 'touchstart') {
       e.preventDefault(); // no zoom, scroll or emulated mouse from the deck
-      for (const t of e.changedTouches) this.#start(t.identifier, t.clientX, t.clientY);
+      for (const t of e.changedTouches) this.#start(t.identifier, t.clientX, t.clientY, Math.max(t.radiusX || 0, t.radiusY || 0));
     }
     const live = new Set();
     for (const t of e.touches) {
@@ -149,12 +151,12 @@ export class BlipDeck extends HTMLElement {
     this.#update();
   };
 
-  #start(id, x, y) {
+  #start(id, x, y, radius = 0) {
     const el = this.#hit(x, y, '.stick, .dpad, .dial, .cap');
     if (!el) return;
     const kind = el.dataset.kind || 'cap';
     const who = Number(el.closest('.station').dataset.who);
-    this.#contacts.set(id, { kind, who, el, gate: kind === 'stick' && gate(x, y, this.tuning), names: [], angle: null });
+    this.#contacts.set(id, { kind, who, el, gate: kind === 'stick' && gate(x, y, this.tuning, radius), names: [], angle: null });
     this.#move(id, x, y);
   }
 
@@ -186,16 +188,17 @@ export class BlipDeck extends HTMLElement {
     this.dispatchEvent(new CustomEvent('blip-turn', { detail: { name: c.names[0], turn }, bubbles: true, composed: true }));
   }
 
-  /** The visible control nearest to x, y: inside it, within SLOP of it, or on the dial's ring. */
+  /** The visible control nearest to x, y: inside it, within reach of it, or on the dial's ring. */
   #hit(x, y, selector) {
     let best = null, bestD = Infinity;
+    const reach = this.#reach;
     for (const el of this.shadowRoot.querySelectorAll(selector)) {
       const r = el.getBoundingClientRect();
       if (!r.width) continue;
       const dial = el.classList.contains('dial');
       const d = dial ? Math.max(0, Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) - r.width / 2)
         : Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
-      if (d < bestD && d <= (dial ? r.width * RING : SLOP)) { best = el; bestD = d; }
+      if (d < bestD && d <= (dial ? Math.max(r.width * RING, reach) : reach)) { best = el; bestD = d; }
     }
     return best;
   }

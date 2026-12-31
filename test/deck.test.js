@@ -228,6 +228,33 @@ test('a thumb just off the stick takes it; one well off does not', () => {
   assert.deepEqual(take(), ['up up']);
 });
 
+test('reach: a thumb anywhere near takes the nearest control, and the stick starts where it landed', () => {
+  make('reach="60"');
+  assert.equal($('.panel').style.getPropertyValue('--reach'), '60px');
+  pointer(deck, 'pointerdown', -50, 90);
+  assert.deepEqual(take(), []);
+  pointer(deck, 'pointermove', -50, 60);
+  assert.deepEqual(take(), ['up down']);
+  pointer(deck, 'pointerdown', 150, 110, { pointerId: 2 }); // 50px under the button
+  assert.deepEqual(take(), ['button1 down']);
+  pointer(deck, 'pointerdown', 150, 130, { pointerId: 3 }); // 70: out of reach
+  assert.deepEqual(take(), []);
+});
+
+test('an attribute set to what it was lets go of nothing', () => {
+  make('reach="60"');
+  pointer(deck, 'pointerdown', 40, 50);
+  pointer(deck, 'pointermove', 40, 20);
+  deck.setAttribute('reach', 60);
+  assert.deepEqual(take(), ['up down']);
+});
+
+test('reach on a dial', () => {
+  make('controls="dial" reach="60"');
+  pointer(deck, 'pointerdown', -50, 40);
+  assert.deepEqual(take(), ['dial down']);
+});
+
 test('the stick holds two directions on a diagonal and drops one when the thumb swings back straight', () => {
   pointer(deck, 'pointerdown', 40, 50);
   pointer(deck, 'pointermove', 70, 20);

@@ -276,3 +276,5 @@
 :host([layout="landscape"]:not([seats="2"])) .row { flex-direction: row; justify-content: space-between; align-items: flex-end; }
 :host([layout="landscape"]) :is(.stick, .dpad, .dial, .cap) { pointer-events: auto; }
 :host([layout="landscape"]) .caps { background: none; box-shadow: none; padding: 0; margin: 14px 0 0; }
+/* what the reach attribute adds round each control, where only the controls take touches */
+:host([layout="landscape"]) :is(.stick, .dpad, .dial, .cap)::after { content: ''; position: absolute; inset: calc(-1 * var(--reach, 0px)); }
