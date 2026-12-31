@@ -29,8 +29,8 @@ async function deckPage(attrs, { width = 420, height = 320, under = '' } = {}) {
     }, spec),
     /** The events so far, as "name down|up", and forget them. */
     events: async () => (await page.evaluate(() => log.splice(0))).map((e) => `${e.name} ${e.down ? 'down' : 'up'}`),
-    /** Fingers as [[id, x, y], …]: on the glass for touchStart and touchMove, lifting for touchEnd ([] lifts the rest). */
-    touch: (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) }),
+    /** Fingers as [[id, x, y, radius], …]: on the glass for touchStart and touchMove, lifting for touchEnd ([] lifts the rest). */
+    touch: (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y, r = 1]) => ({ id, x, y, radiusX: r, radiusY: r })) }),
     settle: () => page.waitForTimeout(40),
     close: () => context.close(),
   };
@@ -149,6 +149,37 @@ test('sideways, a touch between the controls reaches the page under the deck', a
   await d.page.touchscreen.tap(b.x, b.y);
   await d.settle();
   assert.deepEqual(await d.events(), ['button1 down', 'button1 up']);
+  await d.close();
+});
+
+test('sideways, with a reach, a thumb well beside a control still takes it and the middle stays the game\'s', async () => {
+  const under = `<button id="under" style="position:fixed;inset:0" onclick="window.clicked = true">game</button>`;
+  const d = await deckPage(`layout="landscape" reach="60" buttons='["A"]' style="position:fixed;inset:0"`, { width: 844, height: 390, under });
+  const s = await d.at('1 stick'), b = await d.at('1 button 1');
+  const x = s.x + s.w / 2 + 45;
+  await d.touch('touchStart', [[1, x, s.y]]);
+  await d.touch('touchMove', [[1, x + 30, s.y]]);
+  await d.page.waitForTimeout(30);
+  await d.touch('touchEnd', []);
+  await d.page.touchscreen.tap(b.x, b.y - b.h / 2 - 45);
+  await d.settle();
+  assert.deepEqual(await d.events(), ['right down', 'right up', 'button1 down', 'button1 up']);
+  await d.page.touchscreen.tap(422, 195);
+  assert.equal(await d.page.evaluate(() => window.clicked), true, 'the middle of the screen is not the game\'s');
+  await d.close();
+});
+
+test('a wide thumb that rolls as it lands pushes nothing yet; pushing on, it does', async () => {
+  const d = await deckPage(`buttons='["A"]'`);
+  await d.page.evaluate(() => { document.querySelector('blip-deck').tuning = { engage: 10 }; });
+  const s = await d.at('1 stick');
+  await d.touch('touchStart', [[1, s.x, s.y, 30]]);
+  await d.touch('touchMove', [[1, s.x + 13, s.y, 30]]);
+  await d.settle();
+  assert.deepEqual(await d.events(), []);
+  await d.touch('touchMove', [[1, s.x + 18, s.y, 30]]);
+  await d.settle();
+  assert.deepEqual(await d.events(), ['right down']);
   await d.close();
 });
 

@@ -5,7 +5,7 @@ stations if you want them). It plays well
 with thumbs, a mouse or a pen, and it tells you what was pressed.
 
 ```html
-<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.1.1/dist/blip-deck.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/jacobandresen/blip-deck@v3.2.0/dist/blip-deck.js"></script>
 
 <blip-deck buttons='["FIRE","JUMP"]'></blip-deck>
 
@@ -27,9 +27,14 @@ shadow root, so page styles cannot break it.
 | `buttons`  | JSON list of 1–2 legends  | `[""]`     | `'["FIRE","JUMP"]'`; `""` draws a button with no legend |
 | `seats`    | `1`, `2`                  | `1`        | stations on the panel                                   |
 | `layout`   | `upright`, `landscape`    | `upright`  | a panel under the screen, or controls in its gutters    |
+| `reach`    | pixels                    | `12`       | how far beside a control a finger still takes it        |
 
 In landscape the deck draws no panel: give it the screen (`position: fixed; inset: 0`) and it puts the controls
 in the corners, letting every other touch through to the game.
+
+A thumb lands without looking. On a phone give `reach` a large number (`200`): a finger anywhere on the panel takes the
+nearest control, and the stick stands under the thumb wherever it came down. Sideways the reach is the room each control
+claims round itself.
 
 ## Events and methods
 
@@ -41,7 +46,9 @@ in the corners, letting every other touch through to the game.
 - **`turnTo(radians, who)`** sets a dial's hand (station `who`, 0 or 1): mirror what it steers.
 - **`press(name, down)`** lights a control without firing: mirror the keyboard or a gamepad on the deck.
 - **`release()`** lets go of everything held, firing the releases (when the game pauses, say).
-- **`tuning`** sets the stick's feel: `{ engage: 16, release: 9, hyst: 8, maxR: 46 }` (pixels and degrees).
+- **`tuning`** sets the stick's feel: `{ engage: 16, release: 9, hyst: 8, maxR: 46, straight: 45 }` (pixels and degrees).
+  `straight` is how many of each 90 degrees up, right, down and left take; the diagonals have the rest. A wide thumb has
+  to push a little farther than a fingertip (half its touch's radius, at most 20px): it rolls as it lands.
 
 ## One player
 

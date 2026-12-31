@@ -52,6 +52,21 @@ test('a sector holds 22.5 + hyst degrees past its middle, then gives way to the 
   assert.deepEqual(at(move, 45 + 22.5 + TUNING.hyst + 0.5), ['right']);
 });
 
+test('straight: the four straight ways as wide as asked, the diagonals between them the rest', () => {
+  const at = (deg, straight) => gate(0, 0, { straight })(30 * Math.sin(deg * Math.PI / 180), -30 * Math.cos(deg * Math.PI / 180));
+  for (const [straight, deg, names] of [[64, 31, ['up']], [64, 33, ['up', 'right']], [64, 57, ['up', 'right']], [64, 59, ['right']],
+    [64, 329, ['up']], [64, 327, ['up', 'left']], [30, 14, ['up']], [30, 16, ['up', 'right']], [30, 254, ['down', 'left']], [30, 256, ['left']]])
+    assert.deepEqual(at(deg, straight), names, `${deg} degrees of ${straight}`);
+});
+
+test('a wide thumb pushes farther before the stick moves, a fingertip as far as ever', () => {
+  const engages = (radius, tuning) => { const move = gate(0, 0, tuning, radius); let px = 0; while (!move(++px, 0).length); return px; };
+  assert.equal(engages(0, { engage: 10 }), 10);
+  assert.equal(engages(12, { engage: 10 }), 10);
+  assert.equal(engages(28, { engage: 10 }), 14);
+  assert.equal(engages(90, { engage: 10 }), 20, 'and no farther than this');
+});
+
 test('fresh from the centre a thumb gets the nearest sector, with no hold to fight', () => {
   const move = gate(0, 0);
   const a = 23 * Math.PI / 180; // just past the up / up-right line
